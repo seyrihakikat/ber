@@ -1,0 +1,68 @@
+<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Randevu</title>
+<style>.hero{min-height:300px;display:flex;flex-direction:column;justify-content:flex-end;text-align:center;padding:60px 20px 28px;background:linear-gradient(180deg,rgba(10,10,11,.2),var(--bg)),var(--hc,linear-gradient(135deg,#1d1a14,#0a0a0b)) center/cover}
+.hero h1{font-size:26px;letter-spacing:.2em;text-transform:uppercase;margin-top:16px}.pills{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.bar{position:fixed;left:0;right:0;bottom:0;padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:linear-gradient(0deg,var(--bg) 70%,transparent);z-index:5}.bar .btn{max-width:528px;margin:0 auto}
+#sheet{position:fixed;inset:0;background:var(--bg);overflow:auto;z-index:10}.sheet h2{font-size:22px;margin-bottom:4px}.step{margin:26px 0}.step>label{display:block;margin-bottom:10px;color:var(--c)}
+.x{position:absolute;right:14px;top:10px;background:none;border:0;color:var(--t);font-size:30px;cursor:pointer}</style></head><body>
+<div id="app"></div><div id="sheet" hidden></div>
+<script>window.NOIR_CONFIG=/*CFG*/{};</script><script>const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const SLUG=new URLSearchParams(location.search).get('s')||'noir',FB=(window.NOIR_CONFIG||{}).firebase,FU=FB&&`https://firestore.googleapis.com/v1/projects/${FB.projectId}/databases/(default)/documents`;
+const fx=async(p,o)=>{const r=await fetch(`${FU}/${p}${p.includes('?')?'&':'?'}key=${FB.apiKey}`,o);if(!r.ok)throw new Error(r.status);return r.json()};
+const J=v=>({method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({fields:{json:{stringValue:JSON.stringify(v)}}})});
+const pad=n=>String(n).padStart(2,'0'),toM=t=>{const[a,b]=t.split(':');return+a*60+ +b},toT=m=>pad(m/60|0)+':'+pad(m%60),iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const DEF={slug:'noir',name:'NOIR Barber Studio',tagline:'Klasik kesim, modern dokunuş',desc:'Randevu için QR kodu okutun',color:'#c9a45c',logo:'',cover:'',phone:'+90 555 000 00 00',whatsapp:'905550000000',instagram:'noirbarberstudio',maps:'https://maps.google.com/?q=Bursa',address:'Bursa, Türkiye',open:'10:00',close:'20:00',closed:[0],baseUrl:'',pin:'1234',
+services:[{id:'s1',name:'Saç Kesimi',price:400,dur:30},{id:'s2',name:'Sakal Tıraşı',price:250,dur:30},{id:'s3',name:'Saç + Sakal',price:600,dur:60}],barbers:[{id:'b1',name:'Emre',title:'Usta Berber'},{id:'b2',name:'Kaan',title:'Sakal Uzmanı'}]};
+const DB={
+ async shop(){if(FB){try{return JSON.parse((await fx('shops/'+SLUG)).fields.json.stringValue)}catch{return DEF}}return JSON.parse(localStorage['shop:'+SLUG]||'null')||DEF},
+ async save(s){if(FB)await fx('shops/'+SLUG,{...J(s),method:'PATCH'});else localStorage['shop:'+SLUG]=JSON.stringify(s)},
+ async appts(){if(FB){try{const d=await fx(`shops/${SLUG}/appts?pageSize=300`),m={};(d.documents||[]).forEach(x=>{const a=JSON.parse(x.fields.json.stringValue);m[a.id]=a});return Object.values(m)}catch{return[]}}return JSON.parse(localStorage['appts:'+SLUG]||'[]')},
+ async book(a){const k=i=>`${a.date}_${a.barber}_${toM(a.time)+i*30}`;
+  if(FB){for(let i=0;i<a.n;i++)await fx(`shops/${SLUG}/appts?documentId=${k(i)}`,J(a));return}
+  const all=await DB.appts(),busy=new Set();all.filter(x=>x.date===a.date&&x.barber===a.barber).forEach(x=>{for(let i=0;i<x.n;i++)busy.add(toM(x.time)+i*30)});
+  for(let i=0;i<a.n;i++)if(busy.has(toM(a.time)+i*30))throw new Error('dolu');all.push(a);localStorage['appts:'+SLUG]=JSON.stringify(all)}};
+async function slots(sh,svc,bid,date){const d=new Date(date+'T00:00');if(sh.closed.includes(d.getDay()))return[];
+ const busy=new Set();(await DB.appts()).filter(a=>a.date===date&&a.barber===bid).forEach(a=>{for(let i=0;i<a.n;i++)busy.add(toM(a.time)+i*30)});
+ const n=Math.ceil(svc.dur/30),o=toM(sh.open),c=toM(sh.close),now=new Date(),nm=iso(now)===date?now.getHours()*60+now.getMinutes()+30:0,out=[];
+ for(let m=o;m+n*30<=c;m+=30){if(m<nm)continue;let ok=1;for(let i=0;i<n;i++)if(busy.has(m+i*30))ok=0;if(ok)out.push(toT(m))}return out}
+const wa=(s,t='')=>'https://wa.me/'+String(s.whatsapp).replace(/\D/g,'')+(t?'?text='+encodeURIComponent(t):''),money=n=>'₺'+n;
+const theme=s=>document.documentElement.style.setProperty('--c',s.color||'#c9a45c');
+const CSS=`:root{--c:#c9a45c;--bg:#0a0a0b;--s:#141416;--l:#2a2a2e;--t:#f3f0e8;--m:#8e8c86}*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}body{margin:0;background:var(--bg);color:var(--t);font:15px/1.55 system-ui,-apple-system,Segoe UI,sans-serif}a{color:inherit;text-decoration:none}h1,h2,h3{font-family:Georgia,'Times New Roman',serif;font-weight:400;margin:0}
+.btn{display:block;width:100%;text-align:center;padding:15px;border-radius:2px;background:var(--c);color:#111;font-weight:600;letter-spacing:.12em;text-transform:uppercase;font-size:13px;border:0;cursor:pointer}.btn.o{background:none;color:var(--t);border:1px solid var(--l)}.btn.sm{display:inline-block;width:auto;padding:10px 16px;font-size:12px}
+.chip{padding:10px 14px;border:1px solid var(--l);border-radius:2px;background:none;color:var(--t);cursor:pointer;font:inherit;font-size:14px}.chip.on{background:var(--c);color:#111;border-color:var(--c)}.chip:disabled{opacity:.25;cursor:default}.chips{display:flex;flex-wrap:wrap;gap:8px}
+.m{color:var(--m)}.err{color:#e5766b}.ok{color:#7bc58a}input,textarea{width:100%;padding:12px;margin:5px 0 14px;background:#0a0a0b;color:var(--t);border:1px solid var(--l);border-radius:2px;font:inherit}label{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--m)}
+.logo{width:84px;height:84px;border-radius:50%;border:1px solid var(--c);color:var(--c);display:grid;place-items:center;font:38px Georgia,serif;overflow:hidden;margin:0 auto}.logo img{width:100%;height:100%;object-fit:cover}
+.sec{padding:30px 20px;max-width:560px;margin:0 auto}.sec>h3{font-size:12px;letter-spacing:.25em;text-transform:uppercase;color:var(--c);margin-bottom:14px;font-family:system-ui}.row{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--l)}.row:last-child{border:0}`;
+document.head.insertAdjacentHTML('beforeend','<style>'+CSS+'</style>');
+</script>
+<script>
+const app=$('#app'),sheet=$('#sheet'),D=['Paz','Pzt','Sal','Çar','Per','Cum','Cmt'],DL=['Pazar','Pazartesi','Salı','Çarşamba','Perşembe','Cuma','Cumartesi'];
+let S0;async function init(){const s=S0=await DB.shop();theme(s);document.title=s.name;
+ app.innerHTML=`<div class="hero" style="${s.cover?`--hc:url('${esc(s.cover)}')`:''}"><div class="logo">${s.logo?`<img src="${esc(s.logo)}" alt="">`:esc(s.name[0])}</div><h1>${esc(s.name)}</h1><p class="m" style="margin:6px 0 0">${esc(s.tagline)}</p></div>
+ <div class="sec"><div class="pills"><a class="btn o sm" style="display:block;text-align:center" href="${wa(s)}">WhatsApp</a><a class="btn o sm" style="display:block;text-align:center" href="${esc(s.maps)}">Konum</a></div></div>
+ <div class="sec"><h3>Hizmetler</h3>${s.services.map(x=>`<div class="row"><span>${esc(x.name)}<br><small class="m">${x.dur} dk</small></span><b style="font-weight:500">${money(x.price)}</b></div>`).join('')}</div>
+ <div class="sec"><h3>Berberler</h3>${s.barbers.map(x=>`<div class="row"><span>${esc(x.name)}</span><span class="m">${esc(x.title)}</span></div>`).join('')}</div>
+ <div class="sec"><h3>Çalışma Saatleri</h3>${[1,2,3,4,5,6,0].map(i=>`<div class="row"><span>${DL[i]}</span><span class="m">${s.closed.includes(i)?'Kapalı':s.open+' – '+s.close}</span></div>`).join('')}</div>
+ <div class="sec"><h3>İletişim</h3><p class="m">${esc(s.address)}</p><p><a href="tel:${esc(s.phone.replace(/[^+\d]/g,''))}">${esc(s.phone)}</a></p><a class="btn o" href="https://instagram.com/${esc(s.instagram)}">Instagram</a></div>
+ <div style="height:90px"></div><div class="bar"><button class="btn" id="go">Randevu Al</button></div>`;
+ $('#go').onclick=()=>{location.hash='randevu'};route()}
+function route(){if(location.hash==='#randevu')openBook();else{sheet.hidden=true;document.body.style.overflow=''}}
+addEventListener('hashchange',route);
+function openBook(){const s=S0,S={svc:null,bar:null,date:null,time:null,name:'',tel:'',done:null,err:''},dates=[...Array(14)].map((_,i)=>{const d=new Date();d.setDate(d.getDate()+i);return d});
+ sheet.hidden=false;document.body.style.overflow='hidden';
+ async function draw(){const sv=s.services.find(x=>x.id===S.svc),sl=sv&&S.bar&&S.date?await slots(s,sv,S.bar,S.date):null,x='<button class="x" data-a="close">×</button>';
+  if(S.done){const a=S.done;sheet.innerHTML=`${x}<div class="sec sheet" style="padding-top:70px"><h2 class="ok">Randevunuz alındı ✓</h2><p>${esc(a.date)} · ${esc(a.time)}<br>${esc(a.svcName)} – ${esc(a.barberName)} · ${money(a.price)}</p><a class="btn" href="${wa(s,`Merhaba, ${a.date} ${a.time} için randevu aldım. ${a.name}`)}">WhatsApp ile bildir</a><br><br><button class="btn o" data-a="close">Kapat</button></div>`;return}
+  sheet.innerHTML=`${x}<div class="sec sheet" style="padding-top:60px"><h2>Randevu Al</h2><span class="m">${esc(s.name)}</span>
+  <div class="step"><label>1 · Hizmet</label>${s.services.map(v=>`<div class="row" data-a="svc" data-v="${v.id}" style="cursor:pointer"><span style="color:${S.svc===v.id?'var(--c)':'inherit'}">${S.svc===v.id?'● ':'○ '}${esc(v.name)} <small class="m">${v.dur} dk</small></span><span>${money(v.price)}</span></div>`).join('')}</div>
+  <div class="step"><label>2 · Berber</label><div class="chips">${s.barbers.map(v=>`<button class="chip ${S.bar===v.id?'on':''}" data-a="bar" data-v="${v.id}">${esc(v.name)}</button>`).join('')}</div></div>
+  <div class="step"><label>3 · Tarih</label><div class="chips">${dates.map(d=>`<button class="chip ${S.date===iso(d)?'on':''}" data-a="date" data-v="${iso(d)}" ${s.closed.includes(d.getDay())?'disabled':''}>${D[d.getDay()]} ${d.getDate()}/${d.getMonth()+1}</button>`).join('')}</div></div>
+  ${sl?`<div class="step"><label>4 · Saat</label><div class="chips">${sl.map(t=>`<button class="chip ${S.time===t?'on':''}" data-a="time" data-v="${t}">${t}</button>`).join('')||'<span class="m">Bu gün uygun saat yok</span>'}</div></div>`:''}
+  ${S.time?`<div class="step"><label>5 · Bilgileriniz</label><input id="nm" placeholder="Ad Soyad" value="${esc(S.name)}"><input id="tl" type="tel" placeholder="Telefon" value="${esc(S.tel)}"><div class="err">${esc(S.err)}</div><button class="btn" data-a="go">Randevuyu Onayla</button></div>`:`<div class="err">${esc(S.err)}</div>`}<div style="height:40px"></div></div>`}
+ sheet.onclick=async e=>{const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,v=b.dataset.v;
+  if(a==='close'){location.hash='';return}
+  if(a==='go'){S.name=$('#nm').value.trim();S.tel=$('#tl').value.trim();if(S.name.length<2||S.tel.replace(/\D/g,'').length<10){S.err='Ad ve geçerli telefon girin';return draw()}
+   const sv=s.services.find(z=>z.id===S.svc),br=s.barbers.find(z=>z.id===S.bar),ap={id:Date.now().toString(36),date:S.date,time:S.time,n:Math.ceil(sv.dur/30),svc:sv.id,svcName:sv.name,price:sv.price,barber:br.id,barberName:br.name,name:S.name,tel:S.tel};
+   try{await DB.book(ap);S.done=ap}catch{S.err='Bu saat az önce doldu, başka saat seçin';S.time=null}return draw()}
+  if(a==='svc')S.svc=v;if(a==='bar')S.bar=v;if(a==='date')S.date=v;if(a==='time')S.time=v;if(a!=='time')S.time=null;S.err='';draw()};
+ sheet.oninput=e=>{if(e.target.id==='nm')S.name=e.target.value;if(e.target.id==='tl')S.tel=e.target.value};draw()}
+init();window.NOIR={DB,slots,DEF};
+</script></body></html>
